@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mission Control - TEAM NUMBER 1</title>
+    <style>
+        :root { --neon-blue: #00f2ff; --bg-dark: #050a0f; }
+        body { margin: 0; background: #000; color: var(--neon-blue); font-family: 'Orbitron', sans-serif; overflow: hidden; }
+        
+        #header {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            z-index: 100;
+            border-left: 4px solid var(--neon-blue);
+            padding-left: 15px;
+        }
+        h1 { margin: 0; font-size: 1.8rem; text-transform: uppercase; letter-spacing: 4px; text-shadow: 0 0 20px var(--neon-blue); }
+        p { margin: 5px 0; color: #fff; opacity: 0.7; font-size: 0.8rem; letter-spacing: 1px; }
+
+        /* لوحة التحكم الجامدة */
+        #controls {
+            position: absolute;
+            right: 25px;
+            top: 25px;
+            background: rgba(10, 25, 41, 0.8);
+            padding: 25px;
+            border: 1px solid var(--neon-blue);
+            border-radius: 20px;
+            width: 300px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 0 40px rgba(0, 242, 255, 0.15), inset 0 0 10px rgba(0, 242, 255, 0.1);
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+
+        h3 { text-align: center; margin-bottom: 20px; font-size: 1rem; color: #fff; border-bottom: 1px solid rgba(0,242,255,0.3); padding-bottom: 10px; }
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.7rem; margin-bottom: 6px; color: var(--neon-blue); opacity: 0.8; font-weight: bold; }
+        
+        input { 
+            width: 90%; 
+            background: rgba(0, 242, 255, 0.05); 
+            border: 1px solid rgba(0, 242, 255, 0.3); 
+            color: #fff; 
+            padding: 8px 12px; 
+            border-radius: 5px;
+            font-family: monospace;
+            transition: 0.3s;
+        }
+        input:focus { border-color: var(--neon-blue); background: rgba(0, 242, 255, 0.1); outline: none; box-shadow: 0 0 10px rgba(0, 242, 255, 0.2); }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: transparent;
+            border: 2px solid var(--neon-blue);
+            color: var(--neon-blue);
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            margin-top: 15px;
+            border-radius: 10px;
+            transition: 0.4s;
+            overflow: hidden;
+            position: relative;
+        }
+        button:hover { background: var(--neon-blue); color: #000; box-shadow: 0 0 30px var(--neon-blue); }
+
+        /* تخصيص السكرول بار */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: var(--neon-blue); border-radius: 10px; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div id="header">
+    <h1>TEAM NUMBER 1</h1>
+    <p>SATELLITE MISSION ANALYSIS & DESIGN</p>
+</div>
+
+<div id="controls">
+    <h3>ORBITAL ELEMENTS (COE)</h3>
+    
+    <div class="input-group">
+        <label>Semi-major Axis (a) [km]</label>
+        <input type="number" id="sma" value="6921"> </div>
+    <div class="input-group">
+        <label>Eccentricity (e)</label>
+        <input type="number" id="ecc" step="0.001" value="0.001" min="0" max="0.9">
+    </div>
+    <div class="input-group">
+        <label>Inclination (i) [deg]</label>
+        <input type="number" id="inc" value="97.6">
+    </div>
+    <div class="input-group">
+        <label>RAAN (Ω) [deg]</label>
+        <input type="number" id="raan" value="45">
+    </div>
+    <div class="input-group">
+        <label>Arg. of Perigee (ω) [deg]</label>
+        <input type="number" id="argp" value="0">
+    </div>
+    <div class="input-group">
+        <label>True Anomaly (ν) [deg]</label>
+        <input type="number" id="tanom" value="0">
+    </div>
+    
+    <button onclick="updateOrbit()">Update Trajectory</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+    let scene, camera, renderer, earth, orbitLine, satMesh, stars;
+    const earthRadius = 6371;
+
+    function init() {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 100000);
+        camera.position.set(12000, 8000, 15000);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // إضافة حقل النجوم
+        const starGeo = new THREE.BufferGeometry();
+        const starPos = [];
+        for(let i=0; i<20000; i++) {
+            starPos.push((Math.random()-0.5)*80000, (Math.random()-0.5)*80000, (Math.random()-0.5)*80000);
+        }
+        starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+        stars = new THREE.Points(starGeo, new THREE.PointsMaterial({color: 0xffffff, size: 0.8}));
+        scene.add(stars);
+
+        // Earth
+        const earthGeo = new THREE.SphereGeometry(earthRadius, 64, 64);
+        const earthMat = new THREE.MeshPhongMaterial({
+            color: 0x112244,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.5
+        });
+        earth = new THREE.Mesh(earthGeo, earthMat);
+        scene.add(earth);
+
+        // Lights
+        const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+        scene.add(ambient);
+        const sun = new THREE.DirectionalLight(0xffffff, 1);
+        sun.position.set(5000, 2000, 5000);
+        scene.add(sun);
+
+        // Satellite
+        const satGeo = new THREE.BoxGeometry(300, 300, 500);
+        const satMat = new THREE.MeshBasicMaterial({ color: 0xfff000 });
+        satMesh = new THREE.Mesh(satGeo, satMat);
+        scene.add(satMesh);
+
+        updateOrbit();
+        animate();
+    }
+
+    function updateOrbit() {
+        if (orbitLine) scene.remove(orbitLine);
+
+        const a = parseFloat(document.getElementById('sma').value);
+        const e = parseFloat(document.getElementById('ecc').value);
+        const i = parseFloat(document.getElementById('inc').value) * (Math.PI/180);
+        const raan = parseFloat(document.getElementById('raan').value) * (Math.PI/180);
+        const argp = parseFloat(document.getElementById('argp').value) * (Math.PI/180);
+
+        const points = [];
+        for (let nu = 0; nu <= 360; nu += 1) {
+            const radNu = nu * (Math.PI/180);
+            const r = (a * (1 - e * e)) / (1 + e * Math.cos(radNu));
+            
+            // Perifocal coordinates
+            let x_p = r * Math.cos(radNu);
+            let y_p = r * Math.sin(radNu);
+
+            // Matrix rotation to ECI (Geocentric Equatorial)
+            let x = (Math.cos(raan)*Math.cos(argp+radNu) - Math.sin(raan)*Math.sin(argp+radNu)*Math.cos(i)) * r;
+            let y = (Math.sin(raan)*Math.cos(argp+radNu) + Math.cos(raan)*Math.sin(argp+radNu)*Math.cos(i)) * r;
+            let z = (Math.sin(i)*Math.sin(argp+radNu)) * r;
+
+            points.push(new THREE.Vector3(x, z, y)); 
+        }
+
+        const orbitGeom = new THREE.BufferGeometry().setFromPoints(points);
+        orbitLine = new THREE.Line(orbitGeom, new THREE.LineBasicMaterial({ color: 0x00f2ff }));
+        scene.add(orbitLine);
+    }
+
+    let angle = 0;
+    function animate() {
+        requestAnimationFrame(animate);
+        
+        // تحريك الأرض والنجوم
+        earth.rotation.y += 0.001;
+        stars.rotation.y += 0.0001;
+
+        // تحريك القمر الصناعي بناءً على الـ SMA الحقيقي
+        angle += 0.01;
+        const a = parseFloat(document.getElementById('sma').value);
+        const e = parseFloat(document.getElementById('ecc').value);
+        const i = parseFloat(document.getElementById('inc').value) * (Math.PI/180);
+        const raan = parseFloat(document.getElementById('raan').value) * (Math.PI/180);
+        const argp = parseFloat(document.getElementById('argp').value) * (Math.PI/180);
+
+        const r = (a * (1 - e * e)) / (1 + e * Math.cos(angle));
+        let x = (Math.cos(raan)*Math.cos(argp+angle) - Math.sin(raan)*Math.sin(argp+angle)*Math.cos(i)) * r;
+        let y = (Math.sin(raan)*Math.cos(argp+angle) + Math.cos(raan)*Math.sin(argp+angle)*Math.cos(i)) * r;
+        let z = (Math.sin(i)*Math.sin(argp+angle)) * r;
+        
+        satMesh.position.set(x, z, y);
+        satMesh.rotation.y += 0.05;
+
+        renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    init();
+</script>
+</body>
+</html>
